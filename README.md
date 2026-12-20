@@ -42,6 +42,17 @@ Tópicos: `transactions.raw`, `transactions.features`, `transactions.predictions
 
 Pré-requisitos: Docker e Docker Compose, ~10 GB livres e as portas 3000, 3001, 3002, 3003, 5433, 6379, 8000, 8080, 9090, 27017 e 29092 livres.
 
+Gere o par de chaves RS256 (a chave privada nunca deve ser commitada) e os hashes das senhas de teste:
+
+```bash
+mkdir -p keys
+openssl genrsa -out keys/private.pem 2048
+openssl rsa -in keys/private.pem -pubout -out keys/public.pem
+node -e "require('bcrypt').hash('suasenha',10).then(console.log)"
+```
+
+Depois de copiar o `.env.example` (comando abaixo), coloque os hashes no `.env` (`ADMIN_PASSWORD_HASH`, `ANALYST_PASSWORD_HASH`, `VIEWER_PASSWORD_HASH`), escapando cada `$` como `$$`.
+
 ```bash
 cp .env.example .env      # ajuste os valores; nunca commite o .env real
 docker compose up --build -d
@@ -72,12 +83,16 @@ curl -s "http://localhost:3003/audit?limit=5"
 
 | Controle | Estado |
 |---|---|
-| Autenticação JWT entre gateway e auth-service | Implementado (HS256, segredo via `.env`) |
-| Hash de senha | bcrypt |
-| Segredos fora do código | `.env` ignorado pelo git; `.env.example` sem valores reais |
+| Autenticação JWT entre gateway e auth-service | Implementado (RS256: o auth-service assina com a chave privada e o gateway verifica com a pública) |
+| Hash de senha | bcrypt; os hashes dos usuários de teste vêm de variáveis de ambiente (`ADMIN/ANALYST/VIEWER_PASSWORD_HASH`), não ficam no código |
+| Segredos fora do código | `.env` ignorado pelo git; `.env.example` só com valores de exemplo |
+| Endpoint de predição na AWS (`aws-free/`) | Exige a chave `x-api-key` (resposta 401 sem ela) |
 | Usuários de teste | Em memória, **somente para desenvolvimento** |
-| Migração para RS256 | Planejada |
 | Proteção da branch `main` e secret scanning | Planejado |
+
+### Auditoria de segurança
+
+Antes de tornar o repositório público, fiz uma auditoria de segurança e corrigi o que encontrei: um endpoint sem autenticação, dados de infraestrutura no repositório e hashes de senha fixos no código. O relato completo, com o que ainda está em aberto, está neste post (em inglês): https://dev.to/carolzolet/i-audited-my-own-fraud-detection-project-before-making-it-public-here-is-what-i-found-1d5m
 
 ## Status e roadmap
 
@@ -86,7 +101,7 @@ curl -s "http://localhost:3003/audit?limit=5"
 **Próximos passos:**
 - [ ] Feature Service com Redis (cálculo de features em tempo real)
 - [ ] Explicabilidade com SHAP no `ml-serving`
-- [ ] Usuários persistidos e JWT em RS256
+- [ ] Usuários persistidos
 - [ ] Integrar ou separar as trilhas `aws-free/` (Lambda + Cognito + DynamoDB) e GKE (`terraform/`, `k8s/`)
 - [ ] Validar o CI/CD (`.github/workflows/deploy.yml`)
 - [ ] MongoDB e Redis ainda sobem, mas nenhum serviço grava neles
